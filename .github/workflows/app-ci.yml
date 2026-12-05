@@ -110,7 +110,7 @@ jobs:
       # name is per tree, so a second Linux leg would overwrite it.
       - name: Upload dist manifest
         if: matrix.os == 'ubuntu-latest'
-        uses: jishnuteegala/.github/actions/dist-manifest@89849bfc70a4c752e8f42e856bf4a5b011c5fd83 # v1
+        uses: jishnuteegala/.github/actions/dist-manifest@19b4459b540e1860b9dad92573fc817b62d813f2 # v1
         with:
           mode: write
 

@@ -15,6 +15,14 @@ inputs:
     description: Repository checkout that contains the built dist/ directory.
     required: false
     default: .
+  allow-missing:
+    description: Allow recovery comparisons to pass when no trusted CI manifest exists.
+    required: false
+    default: "false"
+  expected-sha:
+    description: Commit whose default-branch push run must have uploaded the trusted manifest.
+    required: false
+    default: ""
 
 runs:
   using: composite
@@ -60,10 +68,24 @@ runs:
         GH_REPO: ${{ github.repository }}
         NAME: ${{ steps.tree.outputs.name }}
         DIST: ${{ inputs.path }}/dist
+        EXPECTED_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        EXPECTED_HEAD_SHA: ${{ inputs.expected-sha || github.sha }}
+        DIST_MANIFEST_ALLOW_MISSING: ${{ inputs.allow-missing }}
       run: |
         dir=$(mktemp -d)
-        gh api "repos/$GH_REPO/actions/artifacts?name=$NAME&per_page=100" > "$dir/artifacts.json"
-        id=$(python3 "$GITHUB_ACTION_PATH/manifest.py" select "$dir/artifacts.json")
+        id=""
+        for attempt in $(seq 1 12); do
+          gh api "repos/$GH_REPO/actions/artifacts?name=$NAME&per_page=100" > "$dir/artifacts.json"
+          while read -r artifact_id run_id; do
+            event=$(gh api "repos/$GH_REPO/actions/runs/$run_id" --jq .event 2>/dev/null) || continue
+            if [[ "$event" == push ]]; then
+              id="$artifact_id"
+              break
+            fi
+          done < <(python3 "$GITHUB_ACTION_PATH/manifest.py" select "$dir/artifacts.json")
+          [[ -n "$id" ]] && break
+          [[ "$attempt" -lt 12 ]] && sleep 10
+        done
         if [[ -n "$id" ]]; then
           gh api "repos/$GH_REPO/actions/artifacts/$id/zip" > "$dir/ci.zip"
           unzip -q "$dir/ci.zip" dist.sha256 -d "$dir"

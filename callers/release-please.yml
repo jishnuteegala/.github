@@ -9,6 +9,11 @@ on:
         description: Existing draft release tag to rebuild and publish
         required: false
         type: string
+      allow_missing_manifest:
+        description: Allow recovery when the trusted CI manifest is missing or expired
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -27,3 +32,4 @@ jobs:
       pull-requests: write
     with:
       recover-tag: ${{ inputs.recover_tag || '' }}
+      allow-missing-manifest: ${{ inputs.allow_missing_manifest || false }}

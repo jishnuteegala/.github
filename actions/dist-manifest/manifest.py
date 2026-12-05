@@ -2,7 +2,7 @@
 
 write <dist> <out>         write the manifest of <dist> to <out>
 compare <dist> <manifest>  compare <dist> with a manifest written by CI; a
-                           missing <manifest> warns and passes
+                           missing <manifest> fails unless explicitly allowed
 select <listing>           print the id of the newest unexpired artifact in an
                            artifacts API listing that a run of the repository
                            itself uploaded, not a fork pull request run
@@ -53,9 +53,13 @@ def compare(dist: Path, ci_manifest: Path) -> int:
             "No CI dist manifest exists for this source tree (no CI run uploaded one, it expired,"
             " or CI had not finished), so this build was not compared with CI."
         )
-        print(f"::warning::{message}")
-        summary(f"> [!WARNING]\n> {message}")
-        return 0
+        if os.environ.get("DIST_MANIFEST_ALLOW_MISSING") == "true":
+            print(f"::warning::{message}")
+            summary(f"> [!WARNING]\n> {message}")
+            return 0
+        print(f"::error::{message}")
+        summary(f"> [!CAUTION]\n> {message}")
+        return 1
     expected = parse(ci_manifest.read_text(encoding="utf-8"))
     actual = entries(dist) if dist.is_dir() else {}
     problems = [
@@ -75,13 +79,19 @@ def compare(dist: Path, ci_manifest: Path) -> int:
 
 def trusted(artifact: dict) -> bool:
     run = artifact.get("workflow_run") or {}
-    return not artifact["expired"] and run.get("repository_id") is not None and run.get("head_repository_id") == run["repository_id"]
+    return (
+        not artifact["expired"]
+        and run.get("repository_id") is not None
+        and run.get("head_repository_id") == run["repository_id"]
+        and run.get("head_branch") == os.environ.get("EXPECTED_DEFAULT_BRANCH")
+        and run.get("head_sha") == os.environ.get("EXPECTED_HEAD_SHA")
+    )
 
 
 def select(listing: Path) -> int:
     artifacts = [a for a in json.loads(listing.read_text(encoding="utf-8"))["artifacts"] if trusted(a)]
-    if artifacts:
-        print(max(artifacts, key=lambda a: a["created_at"])["id"])
+    for artifact in sorted(artifacts, key=lambda a: a["created_at"], reverse=True):
+        print(artifact["id"], artifact["workflow_run"]["id"])
     return 0
 
 

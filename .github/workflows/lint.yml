@@ -111,8 +111,8 @@ jobs:
 
   dist-manifest:
     name: Dist manifest action
-    # Compare ignores artifacts of fork pull request runs, so a changed build cannot fail there.
-    if: github.event_name == 'push' || !github.event.pull_request.head.repo.fork
+    # Compare only trusts push artifacts from the default branch.
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -169,3 +169,4 @@ jobs:
         with:
           mode: compare
           path: ${{ runner.temp }}/unbuilt
+          allow-missing: true
