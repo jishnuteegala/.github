@@ -139,7 +139,7 @@ jobs:
           mode: compare
           path: source
           expected-sha: ${{ steps.released.outputs.sha }}
-          allow-missing: ${{ inputs.allow-missing-manifest }}
+          allow-missing: ${{ inputs.recover-tag != '' && inputs.allow-missing-manifest }}
 
       - name: Package self-hosted release
         env:
