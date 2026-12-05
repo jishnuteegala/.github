@@ -13,6 +13,11 @@ on:
         required: false
         type: string
         default: "24"
+      allow-missing-manifest:
+        description: Allow draft recovery when the trusted CI manifest is missing or expired.
+        required: false
+        type: boolean
+        default: false
     secrets:
       RELEASE_PLEASE_TOKEN:
         description: >-
@@ -134,6 +139,7 @@ jobs:
           mode: compare
           path: source
           expected-sha: ${{ steps.released.outputs.sha }}
+          allow-missing: ${{ inputs.allow-missing-manifest }}
 
       - name: Package self-hosted release
         env:
