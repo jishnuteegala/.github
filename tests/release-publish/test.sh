@@ -7,7 +7,7 @@ root=$(cd "$(dirname "$0")/../.." && pwd)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
-yq -e '.jobs.release.steps[] | select(.name == "Publish complete release") | .run' \
+yq -e '.jobs.publish.steps[] | select(.name == "Publish complete release") | .run' \
   "$root/.github/workflows/release-please.yml" > "$work/step.sh"
 
 mkdir "$work/bin"

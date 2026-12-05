@@ -29,7 +29,7 @@ class DistManifest(unittest.TestCase):
         self.ci.write_text(MANIFEST, encoding="utf-8")
 
     def run_script(self, *args):
-        env = {**os.environ, "GITHUB_STEP_SUMMARY": str(self.summary)}
+        env = {**os.environ, "GITHUB_STEP_SUMMARY": str(self.summary), "EXPECTED_DEFAULT_BRANCH": "main", "EXPECTED_HEAD_SHA": "abc123"}
         return subprocess.run(
             [sys.executable, str(SCRIPT), *map(str, args)], capture_output=True, text=True, env=env
         )
@@ -65,15 +65,30 @@ class DistManifest(unittest.TestCase):
         self.assertIn("only in CI: index.html", result.stdout)
         self.assertIn("only in this build: extra.js", result.stdout)
 
-    def test_compare_warns_and_passes_without_ci_manifest(self):
+    def test_compare_fails_without_ci_manifest_by_default(self):
         result = self.run_script("compare", self.dist, self.root / "absent.sha256")
-        self.assertEqual(result.returncode, 0)
-        self.assertIn("::warning::", result.stdout)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("::error::", result.stdout)
         self.assertIn("No CI dist manifest", self.summary.read_text(encoding="utf-8"))
 
+    def test_compare_warns_and_passes_without_ci_manifest_when_explicitly_allowed(self):
+        env = {**os.environ, "GITHUB_STEP_SUMMARY": str(self.summary), "DIST_MANIFEST_ALLOW_MISSING": "true"}
+        result = subprocess.run(
+            [sys.executable, str(SCRIPT), "compare", str(self.dist), str(self.root / "absent.sha256")],
+            capture_output=True, text=True, env=env,
+        )
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("::warning::", result.stdout)
+
     def test_select_picks_newest_unexpired_artifact_of_this_repository(self):
-        def artifact(id, created_at, expired=False, head_repository_id=1):
-            run = {"repository_id": 1, "head_repository_id": head_repository_id}
+        def artifact(id, created_at, expired=False, head_repository_id=1, head_branch="main", head_sha="abc123"):
+            run = {
+                "id": 1000 + id,
+                "repository_id": 1,
+                "head_repository_id": head_repository_id,
+                "head_branch": head_branch,
+                "head_sha": head_sha,
+            }
             return {"id": id, "created_at": created_at, "expired": expired, "workflow_run": run}
 
         listing = self.root / "artifacts.json"
@@ -82,10 +97,12 @@ class DistManifest(unittest.TestCase):
             artifact(12, "2026-11-02T10:00:00Z"),
             artifact(13, "2026-11-03T10:00:00Z", expired=True),
             artifact(14, "2026-11-04T10:00:00Z", head_repository_id=2),
-            {"id": 15, "created_at": "2026-11-05T10:00:00Z", "expired": False, "workflow_run": None},
+            artifact(15, "2026-11-05T10:00:00Z", head_branch="release"),
+            artifact(16, "2026-11-06T10:00:00Z", head_sha="other"),
+            {"id": 17, "created_at": "2026-11-07T10:00:00Z", "expired": False, "workflow_run": None},
         ]}), encoding="utf-8")
         result = self.run_script("select", listing)
-        self.assertEqual((result.returncode, result.stdout), (0, "12\n"))
+        self.assertEqual((result.returncode, result.stdout), (0, "12 1012\n11 1011\n"))
 
     def test_select_prints_nothing_without_a_trusted_artifact(self):
         listing = self.root / "artifacts.json"
