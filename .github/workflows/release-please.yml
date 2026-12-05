@@ -129,7 +129,7 @@ jobs:
           echo "tag=${{ needs.release.outputs.tag }}" >> "$GITHUB_OUTPUT"
 
       - name: Compare with the CI build
-        uses: jishnuteegala/.github/actions/dist-manifest@89849bfc70a4c752e8f42e856bf4a5b011c5fd83 # v1
+        uses: jishnuteegala/.github/actions/dist-manifest@2cbdd7a3d8182119ca3e5a84cd925f334cd3df9d # v1
         with:
           mode: compare
           path: source
